@@ -4,6 +4,14 @@
   "description": "Multi-instance routing layer for DeepSeek Harness: login gate, sticky routing, session binding, drain, failover, and Nacos service discovery. Zero runtime dependencies.",
   "type": "module",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/s1046/dsh-gateway.git"
+  },
+  "homepage": "https://github.com/s1046/dsh-gateway#readme",
+  "bugs": {
+    "url": "https://github.com/s1046/dsh-gateway/issues"
+  },
   "engines": {
     "node": ">=20"
   },
