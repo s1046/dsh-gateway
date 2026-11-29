@@ -61,6 +61,16 @@ non-holder receives `SessionAlreadyOwnedError` and fails safely; dirty writes
 are impossible. The routing layer provides availability; the file lock provides
 consistency.
 
+**Why two stickiness granularities**: the goal is the same (a session always
+lands on the same instance); the granularity difference comes from transport
+shape — API requests are independent and can be routed per session, while a
+GUI's sessions multiplex over a single WebSocket which cannot be split at the
+transport layer, making the connection the finest routing unit. Connection
+stickiness subsumes session stickiness (a fixed connection fixes all its
+sessions), and both consult the same session routing table, so they never
+conflict. The cost is coarser load balancing on the GUI side (all sessions of
+one browser concentrate on one instance).
+
 Every response carries an `X-Gateway-Instance: <instance id>` header naming the
 serving instance, for debugging.
 
