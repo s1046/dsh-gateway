@@ -200,6 +200,10 @@ the second check always fails — **every browser `/api` call returns 403**
 - **GUI instance switching depends on reconnection**: connection-level
   stickiness guarantees sessions are never migrated mid-flight; switching occurs
   when connections drop and reconnect (the DSH client reconnects automatically).
+- **Routing granularity is capped by session count**: a session cannot be split
+  (single writer via file lock), so when active sessions are fewer than
+  instances, surplus instances receive no load. Plan capacity by active session
+  count, not user count; distribution is visible at `GET /__gw/status`.
 - **Login uses a shared password**: production deployments should integrate
   SSO/OIDC.
 - **Health check is liveness-only**: it does not cover DSH zombie states
