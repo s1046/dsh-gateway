@@ -68,8 +68,12 @@ GUI's sessions multiplex over a single WebSocket which cannot be split at the
 transport layer, making the connection the finest routing unit. Connection
 stickiness subsumes session stickiness (a fixed connection fixes all its
 sessions), and both consult the same session routing table, so they never
-conflict. The cost is coarser load balancing on the GUI side (all sessions of
-one browser concentrate on one instance).
+conflict. The cost is coarser load balancing on the GUI side (**all sessions
+carried by one mux connection concentrate on one instance**; the `dgw_affinity`
+cookie is a browser-scoped policy that also pins the browser's later
+connections). Custom aggregators multiplexing many sessions over a single
+connection intensify the concentration; shard connections per session/tenant
+(upgrade requests accept `X-Session-Id` pinning too).
 
 Every response carries an `X-Gateway-Instance: <instance id>` header naming the
 serving instance, for debugging.
