@@ -208,6 +208,14 @@ the second check always fails — **every browser `/api` call returns 403**
   (single writer via file lock), so when active sessions are fewer than
   instances, surplus instances receive no load. Plan capacity by active session
   count, not user count; distribution is visible at `GET /__gw/status`.
+- **Same session across terminals (GUI) is a known boundary**: the API path has
+  no such issue — `X-Session-Id` binding is a session property and follows the
+  session across terminals. On the GUI path, each terminal's connection is
+  assigned independently, so the same session may be contended by two instances;
+  the later writer receives `SessionAlreadyOwnedError` (safe failure, data
+  intact). This is DSH's single-writer semantics made explicit under
+  multi-instance (a single instance serializes in-process); a full fix requires
+  DSH-side connection migration with the session.
 - **Login uses a shared password**: production deployments should integrate
   SSO/OIDC.
 - **Health check is liveness-only**: it does not cover DSH zombie states
