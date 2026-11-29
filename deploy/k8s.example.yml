@@ -1,0 +1,126 @@
+# dsh-gateway K8s 部署模板
+#
+# 要点（来自多轮实测的架构约束）：
+# 1. DSH 实例用 StatefulSet（固定名 = 稳定 id，容器重启换 IP 钉住不丢）
+# 2. 会话数据挂 PVC；需要跨实例故障转移时用共享存储（RWX）
+# 3. 网关 Deployment 单副本 + Service；多副本需先做钉住表持久化（见 README 限制）
+# 4. 实例启动/退出时向 Nacos 注册/注销（metadata.id = Pod 名），网关自动发现
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: dsh-instance
+  namespace: dsh
+spec:
+  serviceName: dsh-headless
+  replicas: 2
+  selector:
+    matchLabels:
+      app: dsh-instance
+  template:
+    metadata:
+      labels:
+        app: dsh-instance
+    spec:
+      terminationGracePeriodSeconds: 60   # 排水窗口：等活跃 turn 收尾
+      containers:
+        - name: dsh
+          image: dsh:latest               # 按实际镜像替换
+          ports:
+            - containerPort: 3081
+          args:
+            # 浏览器信任栅栏：网关地址是域名/IP 时必须加 trusted-host，
+            # 否则浏览器 /api 全 403（Origin 与 Host 同源校验；网关保留原始 Host）
+            - "--trusted-host"
+            - "dsh-gw.internal:8888"      # 按实际网关地址替换
+            - "--public-url"
+            - "http://dsh-gw.internal:8888"
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name   # 作 Nacos metadata.id（稳定 id）
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/dsh      # DSH_HOME：会话+配置，必须挂卷
+          lifecycle:
+            preStop:
+              exec:
+                # 优雅退出：先向网关注销，给排水留时间
+                command: ["sh", "-c", "curl -s -X POST http://gateway.dsh.svc:8787/__gw/instances?id=$POD_NAME -X DELETE || true; sleep 15"]
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]     # 跨实例转移改 ReadWriteMany
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dsh-headless
+  namespace: dsh
+spec:
+  clusterIP: None
+  selector:
+    app: dsh-instance
+  ports:
+    - port: 3081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dsh-gateway
+  namespace: dsh
+spec:
+  replicas: 1                             # 单点：多副本需外置钉住表（Redis）
+  selector:
+    matchLabels:
+      app: dsh-gateway
+  template:
+    metadata:
+      labels:
+        app: dsh-gateway
+    spec:
+      containers:
+        - name: gateway
+          image: dsh-gateway:latest
+          ports:
+            - containerPort: 8787
+          env:
+            - name: DGW_PORT
+              value: "8787"
+            - name: DGW_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dsh-gateway-secret
+                  key: password
+            - name: DGW_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: dsh-gateway-secret
+                  key: cookie-secret
+            # Nacos 服务发现（推荐；替代静态 DGW_INSTANCES）
+            - name: DGW_NACOS_SERVERS
+              value: "http://nacos:8848"
+            - name: DGW_NACOS_SERVICES
+              value: "dsh"
+            - name: DGW_NACOS_ID_KEY
+              value: "id"
+            - name: DGW_FAILOVER_GRACE_MS
+              value: "30000"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dsh-gateway
+  namespace: dsh
+spec:
+  type: ClusterIP
+  selector:
+    app: dsh-gateway
+  ports:
+    - port: 8787
+      targetPort: 8787

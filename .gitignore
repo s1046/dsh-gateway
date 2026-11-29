@@ -1,0 +1,10 @@
+# 构建产物
+dist/
+
+# 运行时残留（日志/凭证/调试输出）
+*.log
+*.txt
+gw-cookies*
+
+# 依赖
+node_modules/

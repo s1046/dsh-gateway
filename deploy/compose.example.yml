@@ -1,0 +1,58 @@
+# dsh-gateway 多实例部署模板（docker compose）
+#
+# 结构：网关 ×1 + DSH 实例 ×N（各自独立卷）+ Nacos 服务发现（可选）
+# 用法：cp compose.example.yml docker-compose.yml，按环境修改后 docker compose up -d
+services:
+  gateway:
+    build: ..
+    # build 上下文是仓库根（Dockerfile 在 deploy/）
+    dockerfile: deploy/Dockerfile
+    ports:
+      - "8787:8787"
+    environment:
+      DGW_PORT: "8787"
+      DGW_PASSWORD: "${DGW_PASSWORD:?必须设置}"
+      # 固定签名密钥，重启后登录态不丢；用 secrets 管理
+      DGW_SECRET: "${DGW_SECRET:?必须设置}"
+      # 静态实例清单（与 Nacos 二选一或共存）
+      DGW_INSTANCES: "a=http://dsh-a:3081,b=http://dsh-b:3081"
+      # Nacos 服务发现（启用后实例清单以 Nacos 为准）
+      # DGW_NACOS_SERVERS: "http://nacos:8848"
+      # DGW_NACOS_SERVICES: "dsh"
+      # DGW_NACOS_USERNAME: "${NACOS_USERNAME}"
+      # DGW_NACOS_PASSWORD: "${NACOS_PASSWORD}"
+      # DGW_NACOS_POLL_MS: "5000"
+      DGW_FAILOVER_GRACE_MS: "30000"
+    depends_on:
+      - dsh-a
+      - dsh-b
+    restart: unless-stopped
+
+  # DSH 实例：每实例独立卷（会话/配置），这是隔离单元
+  dsh-a:
+    # DSH 官方镜像或自建镜像；此处占位，按实际镜像名替换
+    image: ${DSH_IMAGE:?必须设置 DSH 镜像}
+    environment:
+      # 向 Nacos 注册时的稳定 id（metadata.id）——钉住挂在它上面
+      # NACOS_REGISTER: "dsh-a"
+    volumes:
+      - dsh-a-data:/var/lib/dsh
+    restart: unless-stopped
+
+  dsh-b:
+    image: ${DSH_IMAGE:?必须设置 DSH 镜像}
+    volumes:
+      - dsh-b-data:/var/lib/dsh
+    restart: unless-stopped
+
+  # 共享会话存储时用共享卷（多实例读同一份会话日志）
+  # 故障转移需要它；不需要跨实例转移可去掉
+  # dsh-shared-sessions:
+  #   driver_opts:
+  #     type: none
+  #     o: bind
+  #     device: /data/dsh-sessions
+
+volumes:
+  dsh-a-data:
+  dsh-b-data:
